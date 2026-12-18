@@ -1,0 +1,618 @@
+// =====================================================================
+// DATA STRUCTURES AND ALGORITHMS - ASSIGNMENT 4
+// Project: University/City Information and Navigation System (Haripur)
+// Student: Syeda Ume Romaan      Roll No: F24-0652
+// =====================================================================
+#include <iostream>
+#include <string>
+#include <ctime>
+#include <iomanip>
+using namespace std;
+
+// ---------------- Personalized parameters ----------------
+const string STUDENT_NAME = "Syeda Ume Romaan";
+const string ROLL_NO      = "F24-0652";
+const int RR    = 52;
+const int T     = RR / 10;              // 5
+const int U     = RR % 10;              // 2
+const int M     = 11 + (RR % 5);        // hash table size = 13
+const int START = RR % 7;               // 3
+const int DEST  = (RR + 3) % 7;         // 6
+const int INF   = 1000000000;
+
+string pad2(int x) { return (x < 10 ? "0" : "") + to_string(x); }
+// distances are stored in units of 0.01 km (e.g. 420 = 4.20 km)
+string km(int c) { return to_string(c / 100) + "." + pad2(c % 100) + " km"; }
+
+void printBanner() {
+    time_t now = time(0);
+    tm* lt = localtime(&now);
+    char dateBuf[32], timeBuf[32];
+    strftime(dateBuf, sizeof(dateBuf), "%d-%m-%Y", lt);
+    strftime(timeBuf, sizeof(timeBuf), "%H:%M:%S", lt);
+    cout << "========================================================\n";
+    cout << "DATA STRUCTURES AND ALGORITHMS\n";
+    cout << "ASSIGNMENT 4\n";
+    cout << "Student Name : " << STUDENT_NAME << "\n";
+    cout << "Roll Number  : " << ROLL_NO << "\n";
+    cout << "Date         : " << dateBuf << "\n";
+    cout << "Time         : " << timeBuf << "\n";
+    cout << "========================================================\n";
+}
+
+// =====================================================================
+// PART 1: HASH TABLES
+// =====================================================================
+const int NKEYS = 10;
+string placeKeys[NKEYS] = {
+    "University of Haripur",
+    "DHQ Hospital Haripur",
+    "Haripur Bus Stand",
+    "Haripur Railway Station",
+    "Haripur Main Bazaar",
+    "Khalabat Township",
+    "Haripur Sports Complex",
+    "Government Postgraduate College Haripur",
+    "Hazara Motorway Interchange",
+    "Home of Syeda Ume Romaan"
+};
+
+int asciiSum(const string& s) { int sum = 0; for (size_t i = 0; i < s.size(); i++) sum += (unsigned char)s[i]; return sum; }
+int hashFn(const string& key) { return (asciiSum(key) + RR) % M; }
+
+void showHashCalculations() {
+    cout << "\n-- Hash index of each key: h(key) = (ASCII sum + " << RR << ") mod " << M << " --\n";
+    cout << left << setw(4) << " #" << setw(42) << "Key" << setw(11) << "ASCII sum" << "Index\n";
+    for (int i = 0; i < NKEYS; i++)
+        cout << left << setw(4) << (i + 1) << setw(42) << placeKeys[i] << setw(11)
+             << asciiSum(placeKeys[i]) << hashFn(placeKeys[i]) << "\n";
+}
+
+// ---------- Separate chaining ----------
+struct CNode { string key; CNode* next; };
+
+class ChainedHash {
+    CNode** table;
+    int stored;
+public:
+    ChainedHash() : stored(0) { table = new CNode*[M]; for (int i = 0; i < M; i++) table[i] = 0; }
+    ~ChainedHash() {
+        for (int i = 0; i < M; i++) while (table[i]) { CNode* t = table[i]; table[i] = t->next; delete t; }
+        delete[] table;
+    }
+    int  count() const { return stored; }
+    // returns true if the insertion collided (bucket already non-empty)
+    bool insert(const string& key) {
+        int idx = hashFn(key);
+        bool collision = (table[idx] != 0);
+        CNode* n = new CNode{key, 0};
+        if (!table[idx]) table[idx] = n;
+        else { CNode* c = table[idx]; while (c->next) c = c->next; c->next = n; }
+        stored++;
+        return collision;
+    }
+    bool search(const string& key, int& comparisons) const {
+        comparisons = 0;
+        for (CNode* c = table[hashFn(key)]; c; c = c->next) {
+            comparisons++;
+            if (c->key == key) return true;
+        }
+        return false;
+    }
+    bool remove(const string& key) {
+        int idx = hashFn(key);
+        CNode* prev = 0;
+        for (CNode* c = table[idx]; c; prev = c, c = c->next) {
+            if (c->key == key) {
+                if (prev) prev->next = c->next; else table[idx] = c->next;
+                delete c;
+                stored--;
+                return true;
+            }
+        }
+        return false;
+    }
+    void display() const {
+        for (int i = 0; i < M; i++) {
+            cout << "  [" << setw(2) << i << "] ";
+            if (!table[i]) { cout << "(empty)\n"; continue; }
+            for (CNode* c = table[i]; c; c = c->next) cout << c->key << " -> ";
+            cout << "NULL";
+            if (table[i]->next) cout << "   <-- COLLISION CHAIN";
+            cout << "\n";
+        }
+    }
+    double loadFactor() const { return (double)stored / M; }
+};
+
+void partHashChaining() {
+    cout << "\n=== PART 1B: HASH TABLE USING SEPARATE CHAINING ===\n";
+    cout << "Hash table size m = 11 + (" << RR << " mod 5) = " << M << "\n";
+    showHashCalculations();
+    ChainedHash h;
+    int collisions = 0;
+    cout << "\n-- Inserting all 10 keys --\n";
+    for (int i = 0; i < NKEYS; i++) {
+        bool col = h.insert(placeKeys[i]);
+        if (col) collisions++;
+        cout << "  insert \"" << placeKeys[i] << "\" -> index " << hashFn(placeKeys[i])
+             << (col ? "   ** COLLISION (bucket already occupied) **" : "") << "\n";
+    }
+    cout << "\n-- Complete hash table (with chains) --\n";
+    h.display();
+    cout << "\nInsertion collisions (chaining): " << collisions << "\n";
+
+    int c;
+    string existing = "Haripur Bus Stand";
+    string missing  = "Haripur Airport";
+    cout << "\n-- Search existing key: \"" << existing << "\" --\n";
+    bool f = h.search(existing, c);
+    cout << "  " << (f ? "FOUND" : "NOT FOUND") << " in bucket " << hashFn(existing) << " (" << c << " comparisons)\n";
+    cout << "\n-- Search missing key: \"" << missing << "\" --\n";
+    f = h.search(missing, c);
+    cout << "  " << (f ? "FOUND" : "NOT FOUND") << " (bucket " << hashFn(missing) << ", " << c << " comparisons)\n";
+
+    cout << "\nLoad factor = " << h.count() << " / " << M << " = " << fixed << setprecision(4) << h.loadFactor() << "\n";
+
+    string del = "Khalabat Township";
+    cout << "\n-- Delete existing key: \"" << del << "\" --\n";
+    cout << "  " << (h.remove(del) ? "Deleted successfully" : "Key not found") << "\n";
+    cout << "\n-- Updated hash table --\n";
+    h.display();
+    cout << "Load factor after deletion = " << h.count() << " / " << M << " = " << h.loadFactor() << "\n";
+    cout.unsetf(ios::fixed);
+}
+
+// ---------- Linear probing ----------
+class ProbingHash {
+    string* slot;
+    bool* used;
+public:
+    ProbingHash() { slot = new string[M]; used = new bool[M]; for (int i = 0; i < M; i++) used[i] = false; }
+    ~ProbingHash() { delete[] slot; delete[] used; }
+    // returns number of collisions (occupied positions met) ; finalPos = where it was stored
+    int insert(const string& key, int& finalPos) {
+        int idx = hashFn(key), collisions = 0;
+        while (used[idx]) {
+            collisions++;
+            idx = (idx + 1) % M;
+            if (collisions >= M) { finalPos = -1; return collisions; }  // table full
+        }
+        slot[idx] = key; used[idx] = true; finalPos = idx;
+        return collisions;
+    }
+    void display() const {
+        for (int i = 0; i < M; i++) {
+            cout << "  [" << setw(2) << i << "] ";
+            if (used[i]) cout << slot[i] << "  (home index " << hashFn(slot[i]) << ")";
+            else cout << "(empty)";
+            cout << "\n";
+        }
+    }
+};
+
+void partHashProbing() {
+    cout << "\n=== PART 1C: HASH TABLE USING LINEAR PROBING ===\n";
+    cout << "Same table size m = " << M << " and same hash function.\n";
+    ProbingHash h;
+    int total = 0;
+    cout << "\n-- Inserting all 10 keys --\n";
+    for (int i = 0; i < NKEYS; i++) {
+        int pos;
+        int col = h.insert(placeKeys[i], pos);
+        total += col;
+        cout << "  insert \"" << placeKeys[i] << "\" : home index " << hashFn(placeKeys[i])
+             << " -> stored at " << pos;
+        if (col) cout << "   ** COLLISION: " << col << " occupied position(s) skipped **";
+        cout << "\n";
+    }
+    cout << "\n-- Complete hash table (including empty positions) --\n";
+    h.display();
+    cout << "\nTotal insertion collisions (linear probing): " << total << "\n";
+}
+
+// =====================================================================
+// PART 2: BINARY SEARCH TREE
+// =====================================================================
+struct BNode { int key; BNode* left; BNode* right; };
+
+BNode* bstInsert(BNode* r, int k) {
+    if (!r) return new BNode{k, 0, 0};
+    if (k < r->key) r->left = bstInsert(r->left, k);
+    else if (k > r->key) r->right = bstInsert(r->right, k);
+    return r;
+}
+bool bstSearch(BNode* r, int k, int& steps) {
+    while (r) {
+        steps++;
+        if (k == r->key) return true;
+        r = (k < r->key) ? r->left : r->right;
+    }
+    return false;
+}
+BNode* bstMin(BNode* r) { while (r && r->left) r = r->left; return r; }
+BNode* bstMax(BNode* r) { while (r && r->right) r = r->right; return r; }
+BNode* bstDelete(BNode* r, int k) {
+    if (!r) return 0;
+    if (k < r->key) r->left = bstDelete(r->left, k);
+    else if (k > r->key) r->right = bstDelete(r->right, k);
+    else {
+        if (!r->left)  { BNode* t = r->right; delete r; return t; }
+        if (!r->right) { BNode* t = r->left;  delete r; return t; }
+        BNode* succ = bstMin(r->right);           // inorder successor
+        r->key = succ->key;
+        r->right = bstDelete(r->right, succ->key);
+    }
+    return r;
+}
+int bstHeight(BNode* r) {                          // edges; empty tree = -1
+    if (!r) return -1;
+    int l = bstHeight(r->left), rt = bstHeight(r->right);
+    return 1 + (l > rt ? l : rt);
+}
+void inorder(BNode* r)   { if (r) { inorder(r->left);  cout << r->key << " "; inorder(r->right); } }
+void preorder(BNode* r)  { if (r) { cout << r->key << " "; preorder(r->left); preorder(r->right); } }
+void postorder(BNode* r) { if (r) { postorder(r->left); postorder(r->right); cout << r->key << " "; } }
+// Sideways picture: right subtree on top, left subtree at the bottom
+void printTree(BNode* r, int depth) {
+    if (!r) return;
+    printTree(r->right, depth + 1);
+    cout << "    " << string(depth * 6, ' ') << r->key << "\n";
+    printTree(r->left, depth + 1);
+}
+void printLinks(BNode* r) {
+    if (!r) return;
+    cout << "    " << r->key << "  -> left: ";
+    if (r->left) cout << r->left->key; else cout << "NULL";
+    cout << ", right: ";
+    if (r->right) cout << r->right->key; else cout << "NULL";
+    cout << "\n";
+    printLinks(r->left);
+    printLinks(r->right);
+}
+void freeTree(BNode* r) { if (r) { freeTree(r->left); freeTree(r->right); delete r; } }
+
+void partBST() {
+    cout << "\n=== PART 2: BINARY SEARCH TREE ===\n";
+    int keys[10];
+    cout << "\n-- Generated keys: key_i = (" << RR << " + 13 x i) mod 100 --\n";
+    for (int i = 0; i < 10; i++) {
+        keys[i] = (RR + 13 * i) % 100;
+        cout << "  key_" << i << " = (" << RR << " + " << 13 * i << ") mod 100 = " << keys[i] << "\n";
+    }
+    BNode* root = 0;
+    cout << "\n-- Inserting in order i = 0..9 --\n  ";
+    for (int i = 0; i < 10; i++) { root = bstInsert(root, keys[i]); cout << keys[i] << " "; }
+    cout << "\n\n-- BST structure (root at left, right subtree on top) --\n";
+    printTree(root, 0);
+    cout << "\n-- Parent/child links --\n";
+    printLinks(root);
+    cout << "\n-- Traversals --\n  Inorder  : "; inorder(root);
+    cout << "\n  Preorder : "; preorder(root);
+    cout << "\n  Postorder: "; postorder(root);
+    cout << "\n\n-- Height (edges) = " << bstHeight(root) << "\n";
+    cout << "-- Smallest key = " << bstMin(root)->key << ", largest key = " << bstMax(root)->key << "\n";
+
+    int steps = 0;
+    cout << "\n-- Search for key_5 = " << keys[5] << " --\n";
+    bool f = bstSearch(root, keys[5], steps);
+    cout << "  " << (f ? "FOUND" : "NOT FOUND") << " after visiting " << steps << " node(s)\n";
+
+    cout << "\n-- Delete root (key_0 = " << keys[0] << ") using inorder successor --\n";
+    BNode* succ = bstMin(root->right);
+    cout << "  Inorder successor of " << keys[0] << " is " << succ->key << "\n";
+    root = bstDelete(root, keys[0]);
+    cout << "\n-- Updated BST --\n";
+    printTree(root, 0);
+    cout << "\n-- Parent/child links --\n";
+    printLinks(root);
+    cout << "\n-- Inorder traversal after deletion --\n  ";
+    inorder(root);
+    cout << "\n  New height (edges) = " << bstHeight(root) << "\n";
+    freeTree(root);
+}
+
+// =====================================================================
+// PART 3: GRAPH (adjacency list), BFS, DFS
+// =====================================================================
+const int V = 7;
+// NOTE: names are the chosen locations; edge distances must be verified on Google Maps
+string loc[V] = {
+    "University of Haripur",
+    "DHQ Hospital Haripur",
+    "Haripur Bus Stand",
+    "Haripur Railway Station",
+    "Haripur Main Bazaar",
+    "Khalabat Township",
+    "Haripur Sports Complex"
+};
+
+struct Edge { int to; int w; Edge* next; };
+
+class Graph {
+public:
+    Edge* adj[V];
+    int edgeCount;
+    Graph() : edgeCount(0) { for (int i = 0; i < V; i++) adj[i] = 0; }
+    ~Graph() { for (int i = 0; i < V; i++) while (adj[i]) { Edge* t = adj[i]; adj[i] = t->next; delete t; } }
+    // keep every adjacency list sorted alphabetically by neighbour name
+    void insertSorted(int u, int v, int w) {
+        Edge* n = new Edge{v, w, 0};
+        if (!adj[u] || loc[v] < loc[adj[u]->to]) { n->next = adj[u]; adj[u] = n; return; }
+        Edge* c = adj[u];
+        while (c->next && loc[c->next->to] < loc[v]) c = c->next;
+        n->next = c->next; c->next = n;
+    }
+    bool hasEdge(int u, int v) const { for (Edge* c = adj[u]; c; c = c->next) if (c->to == v) return true; return false; }
+    void addEdge(int u, int v, int w) {
+        if (u == v || hasEdge(u, v) || w <= 0) { cout << "  (edge " << u << "-" << v << " rejected)\n"; return; }
+        insertSorted(u, v, w);
+        insertSorted(v, u, w);
+        edgeCount++;
+    }
+};
+
+void buildGraph(Graph& g) {
+    // weights in 0.01 km. >>> REPLACE with the distances from YOUR Google Maps screenshots <<<
+    g.addEdge(0, 1, 420);   // University - Hospital
+    g.addEdge(0, 2, 580);   // University - Bus Stand
+    g.addEdge(0, 5, 910);   // University - Khalabat Township
+    g.addEdge(1, 2, 230);   // Hospital - Bus Stand
+    g.addEdge(1, 3, 360);   // Hospital - Railway Station
+    g.addEdge(1, 4, 290);   // Hospital - Main Bazaar
+    g.addEdge(2, 3, 210);   // Bus Stand - Railway Station
+    g.addEdge(2, 6, 740);   // Bus Stand - Sports Complex
+    g.addEdge(3, 4, 440);   // Railway Station - Main Bazaar
+    g.addEdge(3, 6, 980);   // Railway Station - Sports Complex
+    g.addEdge(4, 5, 530);   // Main Bazaar - Khalabat Township
+    g.addEdge(4, 6, 380);   // Main Bazaar - Sports Complex
+    g.addEdge(5, 6, 670);   // Khalabat Township - Sports Complex
+}
+
+void showGraph(Graph& g) {
+    cout << "\n-- Vertices --\n";
+    for (int i = 0; i < V; i++) cout << "  " << i << " : " << loc[i] << "\n";
+    cout << "\n-- Road connections (" << g.edgeCount << " edges, undirected) --\n";
+    for (int u = 0; u < V; u++)
+        for (Edge* e = g.adj[u]; e; e = e->next)
+            if (u < e->to) cout << "  " << u << " - " << e->to << "  " << loc[u] << " <-> " << loc[e->to] << " : " << km(e->w) << "\n";
+    cout << "\n-- Adjacency list (neighbours in alphabetical order of name) --\n";
+    for (int u = 0; u < V; u++) {
+        cout << "  " << u << " (" << loc[u] << ") -> ";
+        for (Edge* e = g.adj[u]; e; e = e->next) cout << "[" << e->to << " " << loc[e->to] << ", " << km(e->w) << "] ";
+        cout << "\n";
+    }
+}
+
+void bfs(Graph& g, int s) {
+    bool vis[V] = {false};
+    int q[V], head = 0, tail = 0;                // own array queue
+    vis[s] = true; q[tail++] = s;
+    cout << "  ";
+    while (head < tail) {
+        int u = q[head++];
+        cout << u << " (" << loc[u] << ")" << (head < V ? "  ->  " : "");
+        for (Edge* e = g.adj[u]; e; e = e->next)
+            if (!vis[e->to]) { vis[e->to] = true; q[tail++] = e->to; }
+    }
+    cout << "\n";
+}
+void dfsRec(Graph& g, int u, bool vis[], int& cnt) {
+    vis[u] = true;
+    cnt++;
+    cout << u << " (" << loc[u] << ")" << (cnt < V ? "  ->  " : "");
+    for (Edge* e = g.adj[u]; e; e = e->next)
+        if (!vis[e->to]) dfsRec(g, e->to, vis, cnt);
+}
+void dfs(Graph& g, int s) {
+    bool vis[V] = {false};
+    int cnt = 0;
+    cout << "  ";
+    dfsRec(g, s, vis, cnt);
+    cout << "\n";
+}
+
+void partGraph(Graph& g) {
+    cout << "\n=== PART 3: GRAPH (ADJACENCY LIST), BFS AND DFS ===\n";
+    cout << "Start vertex = " << RR << " mod 7 = " << START << " (" << loc[START] << ")\n";
+    showGraph(g);
+    cout << "\n-- BFS from vertex " << START << " --\n";
+    bfs(g, START);
+    cout << "\n-- DFS from vertex " << START << " --\n";
+    dfs(g, START);
+}
+
+// =====================================================================
+// PART 4: MIN-HEAP AND DIJKSTRA
+// =====================================================================
+struct HeapItem { int dist; int v; };
+
+class MinHeap {
+    HeapItem a[200];
+    int n;
+    int ops;          // successful heap operations so far
+    bool trace;       // print the heap after the first five operations
+    static bool less(const HeapItem& x, const HeapItem& y) {
+        return x.dist < y.dist || (x.dist == y.dist && x.v < y.v);   // tie -> smaller vertex
+    }
+    void report(const string& what) {
+        ops++;
+        if (trace && ops <= 5) {
+            cout << "  Heap operation " << ops << ": " << what << "\n";
+            cout << "    heap array: ";
+            display();
+        }
+    }
+public:
+    MinHeap() : n(0), ops(0), trace(false) {}
+    void setTrace(bool t) { trace = t; }
+    bool isEmpty() const { return n == 0; }
+    void insert(int dist, int v) {
+        int i = n++;
+        a[i] = HeapItem{dist, v};
+        while (i > 0 && less(a[i], a[(i - 1) / 2])) {
+            HeapItem t = a[i]; a[i] = a[(i - 1) / 2]; a[(i - 1) / 2] = t;
+            i = (i - 1) / 2;
+        }
+        report("insert (" + km(dist) + ", vertex " + to_string(v) + ")");
+    }
+    HeapItem extractMin() {
+        HeapItem top = a[0];
+        a[0] = a[--n];
+        int i = 0;
+        while (true) {
+            int l = 2 * i + 1, r = 2 * i + 2, s = i;
+            if (l < n && less(a[l], a[s])) s = l;
+            if (r < n && less(a[r], a[s])) s = r;
+            if (s == i) break;
+            HeapItem t = a[i]; a[i] = a[s]; a[s] = t;
+            i = s;
+        }
+        report("extractMin -> (" + km(top.dist) + ", vertex " + to_string(top.v) + ")");
+        return top;
+    }
+    void display() const {
+        cout << "[";
+        for (int i = 0; i < n; i++) cout << (i ? ", " : " ") << "(" << km(a[i].dist) << ", v" << a[i].v << ")";
+        cout << (n ? " " : "") << "]\n";
+    }
+};
+
+void partDijkstra(Graph& g) {
+    cout << "\n=== PART 4: DIJKSTRA'S ALGORITHM WITH OWN MIN-HEAP ===\n";
+    cout << "Start = " << START << " (" << loc[START] << "), Destination = (" << RR << " + 3) mod 7 = "
+         << DEST << " (" << loc[DEST] << ")\n";
+    int dist[V], prev[V];
+    for (int i = 0; i < V; i++) { dist[i] = INF; prev[i] = -1; }
+    MinHeap heap;
+    heap.setTrace(true);
+    cout << "\n-- Heap states after the first five heap operations --\n";
+    dist[START] = 0;
+    heap.insert(0, START);
+    while (!heap.isEmpty()) {
+        HeapItem it = heap.extractMin();
+        if (it.dist > dist[it.v]) continue;                  // stale (lazy insertion) entry
+        for (Edge* e = g.adj[it.v]; e; e = e->next) {
+            int nd = dist[it.v] + e->w;
+            if (nd < dist[e->to]) {
+                dist[e->to] = nd;
+                prev[e->to] = it.v;
+                heap.insert(nd, e->to);                      // lazy insertion
+            }
+        }
+    }
+    cout << "\n-- Shortest distance from vertex " << START << " to every location --\n";
+    for (int i = 0; i < V; i++) {
+        cout << "  " << i << " " << setw(26) << left << loc[i] << " : " << setw(10) << km(dist[i]) << " predecessor: ";
+        if (prev[i] < 0) cout << "none\n"; else cout << prev[i] << "\n";
+    }
+    int path[V], len = 0;
+    for (int v = DEST; v != -1; v = prev[v]) path[len++] = v;
+    cout << "\n-- Shortest path from " << START << " to " << DEST << " --\n  ";
+    for (int i = len - 1; i >= 0; i--) cout << path[i] << " (" << loc[path[i]] << ")" << (i ? "  ->  " : "");
+    cout << "\n  Total distance = " << km(dist[DEST]) << "\n";
+}
+
+// =====================================================================
+// PART 5: TOPOLOGICAL SORT (Kahn) AND CYCLE DETECTION
+// =====================================================================
+const int NC = 6;
+string course[NC] = {"Programming Fundamentals", "Object-Oriented Programming", "Data Structures",
+                     "Algorithms", "Database Systems", "Software Engineering"};
+int ef[30], et[30], ecount = 0;
+
+void addDep(int a, int b) { ef[ecount] = a; et[ecount] = b; ecount++; }
+
+// returns number of vertices processed; fills order[]
+int kahn(int order[]) {
+    int indeg[NC] = {0};
+    for (int i = 0; i < ecount; i++) indeg[et[i]]++;
+    cout << "  Indegrees: ";
+    for (int i = 0; i < NC; i++) cout << i << ":" << indeg[i] << "  ";
+    cout << "\n";
+    int q[NC], head = 0, tail = 0;                        // own array queue
+    cout << "  Initial indegree-zero vertices: ";
+    for (int i = 0; i < NC; i++) if (indeg[i] == 0) { q[tail++] = i; cout << i << " "; }
+    cout << "\n";
+    int processed = 0;
+    while (head < tail) {
+        int u = q[head++];
+        order[processed++] = u;
+        cout << "  Process " << u << " (" << course[u] << ")";
+        for (int i = 0; i < ecount; i++)
+            if (ef[i] == u) {
+                indeg[et[i]]--;
+                cout << "  | indegree[" << et[i] << "] -> " << indeg[et[i]];
+                if (indeg[et[i]] == 0) q[tail++] = et[i];
+            }
+        cout << "\n";
+    }
+    return processed;
+}
+
+void partTopo() {
+    cout << "\n=== PART 5: TOPOLOGICAL SORTING AND CYCLE DETECTION ===\n";
+    ecount = 0;
+    addDep(0, 1); addDep(0, 2); addDep(1, 2); addDep(2, 3); addDep(2, 4); addDep(3, 5); addDep(4, 5);
+    cout << "\n-- Courses --\n";
+    for (int i = 0; i < NC; i++) cout << "  " << i << " : " << course[i] << "\n";
+    cout << "\n-- Dependencies (A -> B means A must be completed before B) --\n";
+    for (int i = 0; i < ecount; i++) cout << "  " << ef[i] << " -> " << et[i] << "   (" << course[ef[i]] << " -> " << course[et[i]] << ")\n";
+
+    int order[NC];
+    cout << "\n-- Kahn's algorithm on the original (acyclic) graph --\n";
+    int done = kahn(order);
+    cout << "  Processed " << done << " of " << NC << " vertices -> ";
+    if (done == NC) {
+        cout << "valid topological ordering exists:\n  ";
+        for (int i = 0; i < done; i++) cout << course[order[i]] << (i + 1 < done ? " -> " : "\n");
+    } else cout << "cycle detected\n";
+
+    int a = ef[3], b = et[3];                              // existing edge 2 -> 3
+    cout << "\n-- Cycle test: existing edge " << a << " -> " << b << " (" << course[a] << " -> " << course[b]
+         << "); adding reverse edge " << b << " -> " << a << " --\n";
+    addDep(b, a);
+    done = kahn(order);
+    cout << "  Processed " << done << " of " << NC << " vertices -> ";
+    if (done < NC) cout << "CYCLE DETECTED: no valid topological ordering exists.\n";
+    else cout << "valid ordering exists.\n";
+}
+
+// =====================================================================
+int main() {
+    printBanner();
+    cout << "\nRR = " << RR << ", T = " << T << ", U = " << U << ", m = " << M
+         << ", Start = " << START << ", Destination = " << DEST << "\n";
+    Graph g;
+    buildGraph(g);
+
+    int choice;
+    do {
+        cout << "\n---------------- MAIN MENU ----------------\n"
+             << " 1. Hash table - separate chaining\n"
+             << " 2. Hash table - linear probing\n"
+             << " 3. Binary search tree\n"
+             << " 4. Graph - adjacency list, BFS, DFS\n"
+             << " 5. Dijkstra with own min-heap\n"
+             << " 6. Topological sort and cycle detection\n"
+             << " 7. Run everything\n"
+             << " 0. Exit\n"
+             << "Enter choice: ";
+        if (!(cin >> choice)) break;
+        switch (choice) {
+            case 1: partHashChaining(); break;
+            case 2: partHashProbing(); break;
+            case 3: partBST(); break;
+            case 4: partGraph(g); break;
+            case 5: partDijkstra(g); break;
+            case 6: partTopo(); break;
+            case 7:
+                partHashChaining(); partHashProbing(); partBST();
+                partGraph(g); partDijkstra(g); partTopo();
+                break;
+            case 0: cout << "Goodbye.\n"; break;
+            default: cout << "Invalid choice.\n";
+        }
+    } while (choice != 0);
+    return 0;
+}
